@@ -158,6 +158,10 @@ a.btn-n.claro{background:#fff;color:var(--negro)}
 .switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
 .horario-dia{display:grid;grid-template-columns:46px 40px 1fr 1fr;gap:8px;align-items:center;margin:8px 0}
 .horario-dia input[type=time]{padding:8px;font-size:16px}
+/* instagram */
+.ig{width:100%;gap:10px;margin-bottom:24px}
+.vista.ancha button{flex:1}
+#igImg{display:block;margin:14px auto;border-radius:12px;background:var(--rosa);width:auto;max-width:100%;height:46vh}
 /* mensajes */
 .hoy-msj{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--negro);border-radius:12px;padding:12px 12px 12px 16px;margin-bottom:22px}
 .hoy-msj b{font-size:19px}
@@ -513,6 +517,7 @@ function vAgenda(){
       <div class="flechas">${diaSel!==hoy?'<button data-hoy>Hoy</button>':''}<button data-mover="-1" aria-label="${esMes?'Mes':'Semana'} anterior">‹</button><button data-mover="1" aria-label="${esMes?'Mes':'Semana'} siguiente">›</button></div></div>
     <div class="barra-cal"><span>${y}</span><div class="vista"><button data-vista="mes" aria-pressed="${esMes}">Mes</button><button data-vista="semana" aria-pressed="${!esMes}">Semana</button></div></div>
     <div class="semana">${tira}</div>${hayVac?'<p class="muted ley">En rosa, tus vacaciones.</p>':''}
+    <button class="btn-2 ig" data-instagram><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/></svg>Subir ${MESES[m]} a Instagram</button>
     <div class="dia-tit"><h2>${DIAS[sel.getDay()]} ${sel.getDate()}</h2><p class="muted">${vac?'De vacaciones':h.abierto?`${hora12(h.ini)} a ${hora12(h.fin)}`:'Día cerrado'}</p></div>`;
   const filas = lista.map(c=>{
     const cl = clienta(c.clientaId) || {nombre:'(sin nombre)'}, l=lealtad(c.clientaId), med=medidasTxt(c.medidas);
@@ -601,6 +606,60 @@ function ligarReservas(){
   const on=(id,fn)=>$(id)?.addEventListener('change',e=>{ fn(e.target); guardar(); aviso('Guardado'); });
   on('#rActiva',t=>D.reservas.activa=t.checked); on('#rWa',t=>D.reservas.whatsapp=t.value.trim()); on('#rMin',t=>D.reservas.minHoras=Number(t.value)); on('#rMax',t=>D.reservas.maxDias=Number(t.value)); on('#rNota',t=>D.reservas.nota=t.value.trim());
   $('#fEntrar')?.addEventListener('submit',async e=>{ e.preventDefault(); const f=e.target; try{ await Nube.entrar(f.correo.value.trim(),f.clave.value); aviso('Sesión iniciada'); document.activeElement?.blur(); render(); }catch(err){ aviso(/network/.test(err.code)?'Sin internet':'Correo o contraseña incorrectos'); } });
+}
+
+/* ============ IMAGEN PARA INSTAGRAM ============ */
+// Cómo está cada día para quien lo ve desde fuera. Una hora libre es lo mínimo para ofrecerlo.
+function estadoDia(f){
+  const hoy=fISO(new Date()); if(f<hoy||!abre(f)) return 'cerrado';
+  const oc=citasDe(f).filter(c=>c.estado!=='cancelada').concat(enPuerta().filter(q=>q.fecha===f).map(q=>({hora:aHora(q.ini),duracion:q.fin-q.ini}))).sort((a,b)=>a.hora.localeCompare(b.hora));
+  const libre=huecos(f,oc,D.horario[deISO(f).getDay()]).map(([a,b])=>b-a).filter(n=>n>=60).reduce((a,n)=>a+n,0);
+  return !libre?'lleno':libre<180?'pocos':'libre';
+}
+const conEnlace = () => Nube.modo==='real' && !!Nube.usuario && D.reservas.activa && D.servicios.some(enLinea);
+const fraseIg = () => D.fraseIg ?? (conEnlace()?'Agenda en el enlace':'Agenda por mensaje');
+async function imagenMes(y,m,formato,frase){
+  try{ await Promise.all([document.fonts.load('300 150px Jost'),document.fonts.load('400 40px Jost'),document.fonts.load('500 40px Jost')]); }catch(e){}
+  const hist=formato==='historia', W=1080, H=hist?1920:1350, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d');
+  // en historias, Instagram tapa unos 250 px arriba y 340 abajo: todo lo importante queda en medio
+  const g=hist?{logo:350,yLogo:225,tit:715,tam:150,dias:810,fila:880,paso:104,r:44,num:46,ley:1494,frase:1580}:{logo:215,yLogo:40,tit:365,tam:120,dias:450,fila:515,paso:100,r:42,num:44,ley:1125,frase:1255};
+  const N='#0A0A0A', F='Jost,-apple-system,"Segoe UI",sans-serif', offs=(new Date(y,m,1).getDay()+6)%7, n=new Date(y,m+1,0).getDate(), filas=Math.ceil((offs+n)/7), baja=(6-filas)*g.paso/2;
+  x.fillStyle=ROSA; x.fillRect(0,0,W,H); x.textAlign='center'; x.fillStyle=N;
+  const logo=await cargarLogo(); if(logo) x.drawImage(logo,(W-g.logo)/2,g.yLogo,g.logo,g.logo);
+  x.font=`300 ${g.tam}px ${F}`; x.fillText(MESES[m].replace(/^./,c=>c.toUpperCase()),W/2,g.tit);
+  const col=i=>120+i*140; x.font=`400 34px ${F}`; ['Lu','Ma','Mi','Ju','Vi','Sá','Do'].forEach((d,i)=>x.fillText(d,col(i),g.dias));
+  const marca=(cx,cy,r,e)=>{ x.beginPath(); x.arc(cx,cy,r,0,7); if(e==='libre'){ x.fillStyle='#fff'; x.fill(); } if(e==='pocos'){ x.lineWidth=4; x.strokeStyle='#fff'; x.stroke(); } };
+  const raya=(cx,cy,r)=>{ x.beginPath(); x.moveTo(cx-r,cy+r*.55); x.lineTo(cx+r,cy-r*.55); x.lineWidth=3; x.strokeStyle='rgba(10,10,10,.55)'; x.stroke(); };
+  for(let d=1;d<=n;d++){ const i=offs+d-1, cx=col(i%7), cy=g.fila+Math.floor(i/7)*g.paso+(baja?baja*.35:0), e=estadoDia(`${y}-${pad(m+1)}-${pad(d)}`);
+    marca(cx,cy,g.r,e); x.font=`${e==='libre'||e==='pocos'?500:400} ${g.num}px ${F}`; x.fillStyle=e==='cerrado'?'rgba(10,10,10,.32)':e==='lleno'?'rgba(10,10,10,.6)':N; x.fillText(d,cx,cy+g.num*.34); if(e==='lleno') raya(cx,cy,g.r*.75); }
+  // leyenda
+  const L=[['libre','Con lugar'],['pocos','Pocos lugares'],['lleno','Lleno']], yl=g.ley-(baja?baja*.8:0); x.font=`400 36px ${F}`; x.textAlign='left';
+  const an=L.map(([,t])=>x.measureText(t).width+58), tot=an.reduce((a,b)=>a+b,0)+2*48; let px=(W-tot)/2;
+  L.forEach(([e,t],i)=>{ if(e==='lleno') raya(px+18,yl-12,16); else marca(px+18,yl-12,18,e); x.fillStyle=N; x.fillText(t,px+50,yl); px+=an[i]+48; });
+  if(frase){ x.textAlign='center'; let t=50; do{ x.font=`500 ${t}px ${F}`; t-=2; }while(x.measureText(frase).width>W-160&&t>28); x.fillText(frase,W/2,g.frase-(baja?baja*.8:0)); }
+  const url=cv.toDataURL('image/png'); // directo, sin toBlob: ese a veces tarda
+  return {url, blob:new Blob([Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})};
+}
+let igLista=null; // imagen ya hecha: iPhone solo deja compartir justo al tocar el botón
+function hojaInstagram(){
+  const d=deISO(diaSel), y=d.getFullYear(), m=d.getMonth(); let formato='historia', turno=0;
+  abrirHoja(`<div class="hoja-top"><h2>Subir a Instagram</h2><button class="btn-txt" data-cerrar>Cerrar</button></div>
+    <div class="vista ancha" id="igF"><button type="button" data-f="historia" aria-pressed="true">Historia</button><button type="button" data-f="post" aria-pressed="false">Publicación</button></div>
+    <div id="igAv"></div><img id="igImg" alt="Imagen de ${MESES[m]} con los días que tienen lugar">
+    <button class="btn" id="igSube" disabled>Compartir imagen</button>
+    ${conEnlace()?'<button class="btn-2" style="width:100%;margin-top:10px" id="igLink">Copiar enlace para agendar</button>':''}
+    <label for="igFrase">Frase de abajo</label><input id="igFrase" maxlength="60" value="${esc(fraseIg())}" placeholder="Agenda por mensaje">
+    <p class="muted">Solo muestra qué días tienen lugar, nunca nombres ni horas. Elige Instagram en la lista, o "Guardar imagen" para tenerla en Fotos.${conEnlace()?' En la historia, agrega el sticker "Enlace" y pega el enlace copiado.':''}</p>`);
+  const img=$('#igImg'), haz=async()=>{ const t=++turno; $('#igSube').disabled=true; const r=await imagenMes(y,m,formato,$('#igFrase').value.trim()); if(t!==turno||!$('#igImg')) return;
+    const hay=Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>estadoDia(`${y}-${pad(m+1)}-${pad(i+1)}`)).some(e=>e==='libre'||e==='pocos'); $('#igAv').innerHTML=hay?'':'<div class="aviso">A este mes ya no le quedan días con lugar. Cambia de mes en el calendario.</div>';
+    igLista={...r,nombre:`ae-lashes-${MESES[m]}-${formato}.png`}; img.src=r.url; img.className=formato; $('#igSube').disabled=false; };
+  $('#igF').addEventListener('click',e=>{ const b=e.target.closest('[data-f]'); if(!b) return; formato=b.dataset.f; $('#igF').querySelectorAll('button').forEach(k=>k.setAttribute('aria-pressed',k===b)); haz(); });
+  let reloj; $('#igFrase').addEventListener('input',e=>{ D.fraseIg=e.target.value.trim(); guardar(); clearTimeout(reloj); reloj=setTimeout(haz,300); });
+  $('#igSube').addEventListener('click',async()=>{ const f=new File([igLista.blob],igLista.nombre,{type:'image/png'});
+    try{ if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f]}); return; } }catch(e){ if(e.name==='AbortError') return; }
+    verImagen(igLista.url); aviso('Mantén presionada la imagen para guardarla'); });
+  $('#igLink')?.addEventListener('click',()=>navigator.clipboard.writeText(urlReservas()).then(()=>aviso('Enlace copiado'),()=>aviso('No se pudo copiar')));
+  haz();
 }
 
 /* ============ MENSAJES DE HOY ============ */
@@ -939,7 +998,7 @@ function vAjustes(){
       <div class="fila"><button class="btn-2" data-exportar>Hacer respaldo</button><button class="btn-2" data-importar>Cargar respaldo</button></div>
       <input type="file" id="archivo" hidden>
     </div>
-    <p class="muted" style="text-align:center">AE Lashes, versión 2.3</p>`;
+    <p class="muted" style="text-align:center">AE Lashes, versión 2.4</p>`;
   document.querySelectorAll('[data-h-abierto],[data-h-ini],[data-h-fin]').forEach(el=>el.addEventListener('change',()=>{
     const i=el.dataset.hAbierto??el.dataset.hIni??el.dataset.hFin;
     if('hAbierto' in el.dataset) D.horario[i].abierto=el.checked;
@@ -1029,6 +1088,7 @@ document.addEventListener('click', e=>{
   if('empezar' in ds){ tanda={hechos:0,ultimo:null}; hojaMandar(); return; }
   if(ds.saltar){ const h=fISO(new Date()); if(D.saltados?.dia!==h) D.saltados={dia:h,ids:[]}; D.saltados.ids.push(ds.saltar); guardar(); tanda.ultimo=null; hojaMandar(); render(); return; }
   if('noMande' in ds){ tanda.ultimo.deshacer(); tanda.hechos--; tanda.ultimo=null; hojaMandar(); render(); return; }
+  if('instagram' in ds){ hojaInstagram(); return; }
   if(ds.vista){ D.vistaCal=ds.vista; guardar(); render(); return; }
   if('vac' in ds){ formVacaciones(D.vacaciones.find(v=>v.id===ds.vac)); return; }
   if('sinMarcar' in ds){ formCita(D.citas.find(c=>c.id===ds.sinMarcar)); return; }

@@ -1,4 +1,4 @@
-const CACHE = 'pestanas-v7';
+const CACHE = 'pestanas-v8';
 const ARCHIVOS = ['./', 'index.html', 'config.js', 'nube.js', 'manifest.json', 'jost.woff2', 'logo.png', 'monograma.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
