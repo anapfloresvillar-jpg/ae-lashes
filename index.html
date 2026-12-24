@@ -147,6 +147,20 @@ nav button.activo{color:var(--negro);font-weight:500}
 .switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
 .horario-dia{display:grid;grid-template-columns:46px 40px 1fr 1fr;gap:8px;align-items:center;margin:8px 0}
 .horario-dia input[type=time]{padding:8px;font-size:16px}
+/* solicitudes y reservas */
+[hidden]{display:none!important}
+nav button{position:relative}
+#globo{position:absolute;top:2px;left:calc(50% + 6px);min-width:19px;height:19px;border-radius:10px;background:var(--rosa2);color:var(--negro);font-size:13px;font-weight:500;line-height:19px;padding:0 5px}
+.sols{margin:-8px -20px 22px;padding-bottom:16px}
+.sol{padding:12px 0 4px}.sol+.sol{border-top:1px solid var(--rosa2);margin-top:12px}.sol>b{font-size:20px}
+.sol .nota{margin-top:4px;font-size:15px}
+.sol .acciones{margin-top:10px}
+.cerrar-dia{color:var(--gris);text-decoration:underline;text-underline-offset:3px;padding:12px 0;margin-top:12px;font-size:16px}
+a.enlace{display:block;margin-top:14px;padding:12px;border-radius:10px;text-decoration:none;text-align:center}
+#pagina{position:fixed;inset:0;z-index:50;background:#fff;display:flex;flex-direction:column}
+#pagina iframe{flex:1;width:100%;border:0}
+.pag-top{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 4px) 20px 4px;border-bottom:1px solid var(--linea)}
+.pag-top button{font-weight:500;padding:8px 0}
 @media(max-width:350px){h1{font-size:33px}.tramo{grid-template-columns:62px 1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -158,7 +172,7 @@ nav button.activo{color:var(--negro);font-weight:500}
 
 <nav>
   <button data-tab="agenda" class="activo">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda</button>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda<span id="globo" hidden></span></button>
   <button data-tab="clientas">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>Clientas</button>
   <button data-tab="ganancias">
@@ -169,8 +183,11 @@ nav button.activo{color:var(--negro);font-weight:500}
 
 <div class="velo" id="velo"><div class="hoja" id="hoja"></div></div>
 <div class="toast" id="toast"></div>
+<div id="pagina" hidden><div class="pag-top"><span>Así la ven tus clientas</span><button data-cerrar-pagina>Cerrar</button></div><iframe title="Página de reservas"></iframe></div>
 <div class="visor" id="visor"><img alt="Diseño"></div>
 
+<script src="config.js"></script>
+<script src="nube.js"></script>
 <script>
 /* ============ DATOS ============ */
 const CLAVE = 'pestanas-agenda-v1';
@@ -189,6 +206,9 @@ function datosIniciales(){
   return {
     estudio:'AE Lashes',
     diasRetoque:21,
+    equipo:uid(),          // identifica este teléfono en las reservas en línea
+    bloqueados:[],         // días cerrados a mano (vacaciones, imprevistos)
+    reservas:{activa:true, whatsapp:'', nota:'', minHoras:12, maxDias:30},
     servicios:[
       s('Clásicas',true), s('Híbridas',true), s('Volumen',true), s('Mega volumen',true),
       s('Efecto húmedo',true), s('Lifting',false), s('Retoque',true), s('Retiro',false)
@@ -216,18 +236,20 @@ function ponerEjemplo(){
   c(a,-63,'11:00',['Híbridas'],120,650,'completada',M1); c(a,-42,'11:00',['Retoque'],75,400,'completada',M1); c(a,-21,'11:00',['Retoque'],75,400,'completada',M1);
   c(a,0,'11:00',['Retoque'],75,400,'agendada',M1); c(b,0,'13:00',['Volumen'],150,850,'agendada',M2); c(m,0,'17:00',['Lifting'],60,450,'agendada');
   c(p,-24,'12:00',['Clásicas'],105,550,'completada',M3); c(m,-3,'16:00',['Retiro','Efecto húmedo'],150,780,'completada',M2); c(b,-2,'10:00',['Lifting'],60,450,'completada');
+  const pr={'Clásicas':[120,'desde',550,'','Efecto natural.'],'Híbridas':[120,'desde',650,'','Mezcla de clásicas y volumen.'],'Volumen':[150,'rango',750,950,'Más densidad.'],'Mega volumen':[180,'diseno','','','Efecto muy tupido.'],'Efecto húmedo':[120,'desde',700,'','Acabado de rímel recién puesto.'],'Lifting':[60,'fijo',450,'','Curva tu pestaña natural.'],'Retoque':[75,'fijo',400,'',''],'Retiro':[30,'fijo',150,'','']};
+  D.servicios.forEach(s=>{ const p=pr[s.nombre]; if(p) [s.duracion,s.modo,s.precio,s.precioMax,s.desc]=p; });
   D.lealtad.beneficio='un retiro gratis'; D.ejemplo=true;
 }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
-let D;
+let D, cargaMala=false; // si no se pudieron leer los datos, no se escribe encima
 function cargar(){
   try{ const t = localStorage.getItem(CLAVE); if(t) D=JSON.parse(t); else { D=datosIniciales(); if(EJEMPLO) ponerEjemplo(); } }
-  catch(e){ D = datosIniciales(); }
+  catch(e){ D = datosIniciales(); cargaMala = true; }
   cargarFaltantes();
 }
 function cargarFaltantes(){ if(!D.estudio) D.estudio='AE Lashes'; const base = datosIniciales(); for(const k in base) if(D[k]===undefined) D[k]=base[k]; }
 function guardar(){
-  try{ localStorage.setItem(CLAVE, JSON.stringify(D)); }
+  try{ localStorage.setItem(CLAVE, JSON.stringify(D)); Nube.publicar(); }
   catch(e){ aviso('No se pudo guardar en este dispositivo'); }
 }
 
@@ -353,6 +375,12 @@ function selDur(name, valor, requerido, vacio){
   const ops=[...DURACIONES]; if(v && !ops.includes(v)) { ops.push(v); ops.sort((a,b)=>a-b); }
   return `<select name="${name}" ${requerido?'required':''}><option value="">${vacio}</option>${ops.map(m=>`<option value="${m}" ${m===v?'selected':''}>${durTxt(m)}</option>`).join('')}</select>`;
 }
+const abre = f => D.horario[deISO(f).getDay()].abierto && !D.bloqueados.includes(f);
+// cómo ven el precio las clientas
+const MODOS = {desde:'Desde $…', fijo:'Precio fijo', rango:'Rango (de $… a $…)', diseno:'Según el diseño, sin precio'};
+function precioTxt(s){ const m=s.modo||'desde', p=Number(s.precio), x=Number(s.precioMax);
+  if(m==='diseno'||!p) return 'Según el diseño'; if(m==='fijo') return dinero(p); if(m==='rango'&&x>p) return `${dinero(p)} a ${dinero(x)}`; return 'Desde '+dinero(p); }
+const enLinea = s => s.activo && s.enLinea!==false && Number(s.duracion)>0;
 const servicio = id => D.servicios.find(s=>s.id===id);
 const clienta = id => D.clientas.find(c=>c.id===id);
 function aviso(t){ const el=$('#toast'); el.textContent=t; el.classList.add('ver'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('ver'),2200); }
@@ -399,16 +427,16 @@ function vAgenda(){
   for(let i=0;i<7;i++){
     const d=new Date(ini); d.setDate(ini.getDate()+i); const iso=fISO(d);
     const hay = D.citas.filter(c=>c.fecha===iso && c.estado!=='cancelada');
-    tira += `<button class="dia ${iso===diaSel?'sel':''} ${iso===hoy?'hoy':''} ${D.horario[d.getDay()].abierto?'':'cerrado'}" data-dia="${iso}" aria-label="${fechaLarga(d)}">
+    tira += `<button class="dia ${iso===diaSel?'sel':''} ${iso===hoy?'hoy':''} ${abre(iso)?'':'cerrado'}" data-dia="${iso}" aria-label="${fechaLarga(d)}">
       <small>${DIAS_C[d.getDay()]}</small><b>${d.getDate()}</b><span class="puntos">${hay.length?'<i></i>':''}</span></button>`;
   }
-  const h = D.horario[sel.getDay()], lista = citasDe(diaSel), activas = lista.filter(c=>c.estado!=='cancelada');
+  const h = {...D.horario[sel.getDay()], abierto:abre(diaSel)}, bloq=D.bloqueados.includes(diaSel), lista = citasDe(diaSel), activas = lista.filter(c=>c.estado!=='cancelada');
   let html = `
     ${D.ejemplo?`<div class="ejemplo"><span>Citas de ejemplo</span><button data-vaciar>Borrarlas</button></div>`:''}
     <div class="titular"><div><h1>${DIAS[sel.getDay()]} ${sel.getDate()}</h1>
       <p class="muted">${MESES[sel.getMonth()].replace(/^./,c=>c.toUpperCase())}, ${h.abierto ? `${hora12(h.ini)} a ${hora12(h.fin)}` : 'día cerrado'}</p></div>
       <div class="flechas">${diaSel!==hoy?'<button data-hoy>Hoy</button>':''}<button data-mover="-7" aria-label="Semana anterior">‹</button><button data-mover="7" aria-label="Semana siguiente">›</button></div></div>
-    <div class="semana">${tira}</div>`;
+    <div class="semana">${tira}</div>${vSolicitudes()}`;
   const filas = lista.map(c=>{
     const cl = clienta(c.clientaId) || {nombre:'(sin nombre)'}, l=lealtad(c.clientaId), med=medidasTxt(c.medidas);
     const servs = c.servicios.map(id=>servicio(id)?.nombre||'Servicio eliminado');
@@ -428,7 +456,8 @@ function vAgenda(){
     libres.forEach(l=>filas.push([l[0], `<div class="tramo"><div class="hora">${hora12(aHora(l[0]))}</div><button class="libre" data-nueva-hora="${aHora(l[0])}">Libre, ${durTxt(l[1]-l[0])}</button></div>`]));
     html += filas.sort((a,b)=>a[0]-b[0]).map(f=>f[1]).join('');
   }
-  if(!lista.length) html += `<div class="vacio">${!h.abierto&&diaSel>=hoy?'Este día no abres. Puedes agendar como excepción.':diaSel<hoy?'No hubo citas este día.':'Sin citas todavía. Toca un espacio libre para agendar.'}</div>`;
+  if(!lista.length) html += `<div class="vacio">${!h.abierto&&diaSel>=hoy?(bloq?'Cerraste este día.':'Este día no abres.')+' Puedes agendar como excepción.':diaSel<hoy?'No hubo citas este día.':'Sin citas todavía. Toca un espacio libre para agendar.'}</div>`;
+  if(diaSel>=hoy && D.horario[sel.getDay()].abierto) html += `<button class="cerrar-dia" data-bloquear>${bloq?'Volver a abrir este día':'Cerrar este día'}</button>`;
   $('#vista').innerHTML = html;
   pintarImagenes($('#vista'));
 }
@@ -440,6 +469,61 @@ function huecos(fecha, citas, h){
     if(a-cursor>=30) out.push([cursor,a]); cursor=Math.max(cursor,b); });
   if(fin-cursor>=30) out.push([cursor,fin]);
   return out;
+}
+
+/* ============ SOLICITUDES EN LÍNEA ============ */
+const enPuerta = () => Nube.solicitudes.filter(s=>!D.citas.some(c=>c.id==='sol-'+s.id)).sort((a,b)=>(a.fecha+pad(a.ini)).localeCompare(b.fecha+pad(b.ini)));
+function choque(s){ return D.citas.find(c=>{ if(c.fecha!==s.fecha||c.estado==='cancelada') return false; const a=aMin(c.hora); return s.ini<a+c.duracion+D.margen && s.fin+D.margen>a; }); }
+function vSolicitudes(){ const L=enPuerta(); if(!L.length) return '';
+  return `<div class="retoques sols"><h3>${L.length===1?'1 solicitud nueva':L.length+' solicitudes nuevas'}</h3>${L.map(s=>{ const ch=choque(s);
+    return `<div class="sol"><b>${esc(s.nombre)}</b><div>${esc(s.servicios.map(id=>servicio(id)?.nombre||'Servicio eliminado').join(' + '))}</div>
+      <div>${fechaLarga(deISO(s.fecha))}, ${hora12(aHora(s.ini))} a ${hora12(aHora(s.fin))}</div>${s.nota?`<div class="nota">${esc(s.nota)}</div>`:''}
+      ${ch?`<div><b>Se empalma con ${esc(clienta(ch.clientaId)?.nombre||'otra cita')}</b></div>`:''}
+      <div class="acciones"><button class="fuerte" data-aceptar="${esc(s.id)}">Aceptar</button><button data-rechazar="${esc(s.id)}">Rechazar</button></div></div>`; }).join('')}</div>`; }
+function alCambiarNube(){ const n=enPuerta().length, b=$('#globo'); b.textContent=n; b.hidden=!n;
+  if($('#velo').classList.contains('abierto')||document.activeElement?.matches('input,select,textarea')) return; // no interrumpir lo que está escribiendo
+  if(tab==='agenda'||tab==='ajustes') render(); }
+async function resolver(id, ok){
+  const s=Nube.solicitudes.find(x=>x.id===id); if(!s) return; const nom=String(s.nombre).trim(), cuando=`el ${fechaLarga(deISO(s.fecha)).toLowerCase()} a las ${hora12(aHora(s.ini))}`;
+  if(ok && !D.citas.some(c=>c.id==='sol-'+id)){
+    const tel=x=>telLimpio(x).slice(-10); let k=D.clientas.find(x=>x.tel&&tel(x.tel)===tel(s.tel)) || D.clientas.find(x=>!x.tel&&x.nombre.toLowerCase()===nom.toLowerCase());
+    if(!k){ k={id:uid(),nombre:nom,tel:s.tel,notas:''}; D.clientas.push(k); } else if(!k.tel) k.tel=s.tel;
+    const sv=s.servicios.map(servicio), fijo=sv.every(x=>x&&x.modo==='fijo'&&Number(x.precio)), med=ultimaCon(k.id)?.medidas;
+    D.citas.push({id:'sol-'+id, creada:new Date().toISOString(), clientaId:k.id, fecha:s.fecha, hora:aHora(s.ini), servicios:s.servicios, duracion:s.fin-s.ini, monto:fijo?sv.reduce((a,x)=>a+Number(x.precio),0):'', anticipo:'', estado:'agendada', notas:s.nota||'', imagenes:[], medidas:med?{...med}:{}});
+    diaSel=s.fecha; guardar();
+  }
+  try{ await Nube.resolver(s, ok?'aceptada':'rechazada'); }
+  catch(e){ aviso(ok?'La cita se guardó, pero falta avisar a la página. Revisa tu internet.':'No se pudo rechazar. Revisa tu internet.'); render(); return; }
+  tab='agenda'; render(); window.scrollTo(0,0);
+  const t=ok ? `¡Hola ${nom.split(' ')[0]}! 🖤 Tu cita${enEstudio('en')} quedó confirmada para ${cuando}. Por favor llega sin rímel ni maquillaje en los ojos. ¡Te espero!`
+    : `¡Hola ${nom.split(' ')[0]}! 🖤 Vi tu solicitud para ${cuando}, pero no tengo ese espacio. ¿Te propongo otro horario?`;
+  abrirHoja(`<div class="hoja-top"><h2>${ok?'Cita confirmada':'Solicitud rechazada'}</h2><button class="btn-txt" data-cerrar>Cerrar</button></div>
+    <p>Avísale a ${esc(nom.split(' ')[0])}. El mensaje ya va escrito, solo tocas Enviar.</p><p class="muted">${esc(t)}</p>
+    <a class="btn enlace" href="https://wa.me/${telLimpio(s.tel)}?text=${encodeURIComponent(t)}" target="_blank" rel="noopener">Avisarle por WhatsApp</a>`);
+}
+const urlReservas = () => new URL('reservar/', location.href.split(/[?#]/)[0]).href;
+function vReservas(){
+  if(Nube.modo==='apagada') return `<p class="muted" style="margin-top:0">Falta conectar la base de datos. Mientras tanto, la agenda funciona igual que siempre.</p>`;
+  if(!Nube.usuario) return `<p class="muted" style="margin-top:0">Entra con tu cuenta para recibir solicitudes en este teléfono.</p>
+    <form id="fEntrar"><label>Correo</label><input name="correo" type="email" autocomplete="username" required><label>Contraseña</label><input name="clave" type="password" autocomplete="current-password" required>
+    <div style="height:12px"></div><button class="btn" type="submit">Entrar</button><button type="button" class="btn-txt" data-recuperar>Olvidé mi contraseña</button></form>${Nube.error?`<div class="aviso">${esc(Nube.error)}</div>`:''}`;
+  const sinDur=D.servicios.filter(s=>s.activo&&s.enLinea!==false&&!Number(s.duracion)), r=D.reservas;
+  return `${Nube.error?`<div class="aviso">${esc(Nube.error)}</div>`:''}
+    ${Nube.otroTelefono?`<div class="aviso">Tu página está ligada a la agenda de otro teléfono. Si ahora usarás este, sus citas serán las que cuenten.<br><button class="btn-txt" data-este-tel>Usar este teléfono</button></div>`:''}
+    <div class="switch"><span>Recibir solicitudes</span><input type="checkbox" id="rActiva" ${r.activa?'checked':''}></div>
+    ${sinDur.length?`<div class="aviso">No aparecen en tu página porque les falta la duración: ${esc(sinDur.map(s=>s.nombre).join(', '))}. Tócalos en Servicios para agregarla.</div>`:''}
+    <div class="fila" style="margin:12px 0"><button class="btn-2" data-ver-pagina>Ver mi página</button><button class="btn-2" data-copiar>Compartir enlace</button></div>
+    <label>Tu WhatsApp (para que te avisen)</label><input id="rWa" type="tel" inputmode="tel" placeholder="10 dígitos" value="${esc(r.whatsapp)}">
+    <label>Con cuánta anticipación pueden pedir cita</label><select id="rMin">${[[2,'2 horas antes'],[6,'6 horas antes'],[12,'12 horas antes'],[24,'1 día antes'],[48,'2 días antes']].map(([v,t])=>`<option value="${v}" ${Number(r.minHoras)===v?'selected':''}>${t}</option>`).join('')}</select>
+    <label>Hasta cuándo pueden agendar</label><select id="rMax">${[[14,'2 semanas'],[30,'1 mes'],[60,'2 meses'],[90,'3 meses']].map(([v,t])=>`<option value="${v}" ${Number(r.maxDias)===v?'selected':''}>${t}</option>`).join('')}</select>
+    <label>Mensaje de bienvenida (opcional)</label><textarea id="rNota" maxlength="200" placeholder="Elige servicio, día y hora. Te confirmamos por WhatsApp.">${esc(r.nota)}</textarea>
+    <p class="muted">Tus clientas solo ven servicios, precios y horas libres. Nunca los nombres de otras clientas.</p>
+    ${Nube.modo==='real'?`<button class="btn-txt" data-salir>Cerrar sesión</button>`:''}`;
+}
+function ligarReservas(){
+  const on=(id,fn)=>$(id)?.addEventListener('change',e=>{ fn(e.target); guardar(); aviso('Guardado'); });
+  on('#rActiva',t=>D.reservas.activa=t.checked); on('#rWa',t=>D.reservas.whatsapp=t.value.trim()); on('#rMin',t=>D.reservas.minHoras=Number(t.value)); on('#rMax',t=>D.reservas.maxDias=Number(t.value)); on('#rNota',t=>D.reservas.nota=t.value.trim());
+  $('#fEntrar')?.addEventListener('submit',async e=>{ e.preventDefault(); const f=e.target; try{ await Nube.entrar(f.correo.value.trim(),f.clave.value); aviso('Sesión iniciada'); document.activeElement?.blur(); render(); }catch(err){ aviso(/network/.test(err.code)?'Sin internet':'Correo o contraseña incorrectos'); } });
 }
 
 /* ============ FORMULARIO DE CITA ============ */
@@ -524,7 +608,7 @@ function formCita(cita, preset={}){
       if(![...f.duracion.options].some(o=>Number(o.value)===dur)){ const o=new Option(durTxt(dur),dur); f.duracion.add(o); }
       f.duracion.value = dur;
     }
-    const pr = sel.map(id=>servicio(id)?.precio).filter(p=>p!==''&&p!=null);
+    const pr = sel.map(id=>(servicio(id)?.modo||'fijo')==='fijo'?servicio(id)?.precio:'').filter(p=>p!==''&&p!=null);
     if(pr.length===sel.length && sel.length && !f.monto.value) f.monto.value = pr.reduce((a,p)=>a+Number(p),0);
     validar();
   };
@@ -533,7 +617,8 @@ function formCita(cita, preset={}){
     if(f.fecha.value && f.hora.value && f.duracion.value){
       const d=deISO(f.fecha.value), h=D.horario[d.getDay()];
       const a=aMin(f.hora.value), b=a+Number(f.duracion.value);
-      if(!h.abierto) msgs.push(['aviso',`${DIAS[d.getDay()]} normalmente no abres. Se agendará como excepción.`]);
+      if(D.bloqueados.includes(f.fecha.value)) msgs.push(['aviso','Cerraste este día. Se agendará como excepción.']);
+      else if(!h.abierto) msgs.push(['aviso',`${DIAS[d.getDay()]} normalmente no abres. Se agendará como excepción.`]);
       else if(a<aMin(h.ini)||b>aMin(h.fin)) msgs.push(['aviso',`Termina a las ${hora12(aHora(b))}, fuera de tu horario (${hora12(h.ini)} – ${hora12(h.fin)}).`]);
       D.citas.filter(x=>x.fecha===f.fecha.value && x.id!==c.id && x.estado!=='cancelada').forEach(x=>{
         const xa=aMin(x.hora), xb=xa+x.duracion;
@@ -686,9 +771,11 @@ function vAjustes(){
     <h3>Servicios</h3>
     <div class="card">
       ${D.servicios.map(s=>`<div class="lista-item" data-editserv="${s.id}" style="${s.activo?'':'opacity:.5'}">
-        <div><b>${esc(s.nombre)}</b><div class="muted">${s.activo?'':'Oculto. '}${[s.duracion&&durTxt(s.duracion),s.precio!==''&&dinero(s.precio)].filter(Boolean).join(', ')||'Tiempo y precio variables'}</div></div><span class="muted">›</span></div>`).join('')}
+        <div><b>${esc(s.nombre)}</b><div class="muted">${s.activo?'':'Oculto. '}${[s.duracion?durTxt(s.duracion):'Sin duración',precioTxt(s)].join(', ')+(s.enLinea===false?', no se reserva en línea':'')}</div></div><span class="muted">›</span></div>`).join('')}
       <button class="btn-2" style="width:100%;margin-top:10px" data-nuevoserv>+ Agregar servicio</button>
     </div>
+    <h3>Reservas en línea</h3>
+    <div class="card">${vReservas()}</div>
     <h3>Horario</h3>
     <div class="card">
       ${[1,2,3,4,5,6,0].map(i=>{const h=D.horario[i]; return `<div class="horario-dia">
@@ -719,7 +806,7 @@ function vAjustes(){
       <div class="fila"><button class="btn-2" data-exportar>Hacer respaldo</button><button class="btn-2" data-importar>Cargar respaldo</button></div>
       <input type="file" id="archivo" hidden>
     </div>
-    <p class="muted" style="text-align:center">AE Lashes, versión 1.1</p>`;
+    <p class="muted" style="text-align:center">AE Lashes, versión 2.0</p>`;
   document.querySelectorAll('[data-h-abierto],[data-h-ini],[data-h-fin]').forEach(el=>el.addEventListener('change',()=>{
     const i=el.dataset.hAbierto??el.dataset.hIni??el.dataset.hFin;
     if('hAbierto' in el.dataset) D.horario[i].abierto=el.checked;
@@ -727,6 +814,7 @@ function vAjustes(){
     if('hFin' in el.dataset) D.horario[i].fin=el.value;
     guardar(); aviso('Horario guardado');
   }));
+  ligarReservas();
   $('#estudio').addEventListener('change',e=>{D.estudio=e.target.value.trim(); guardar(); render(); aviso('Nombre guardado');});
   $('#diasRet').addEventListener('change',e=>{D.diasRetoque=Math.min(60,Math.max(7,Number(e.target.value)||21)); e.target.value=D.diasRetoque; guardar(); aviso('Guardado');});
   $('#margen').addEventListener('change',e=>{D.margen=Math.max(0,Number(e.target.value)||0); guardar(); aviso('Guardado');});
@@ -738,25 +826,31 @@ function vAjustes(){
 }
 
 function formServicio(s){
-  const nuevo=!s; s=s||{id:null,nombre:'',duracion:'',precio:'',activo:true,retoque:true};
+  const nuevo=!s; s=s||{id:null,nombre:'',duracion:'',precio:'',precioMax:'',modo:'desde',desc:'',activo:true,retoque:true};
   const usado=D.citas.some(c=>c.servicios.includes(s.id));
   abrirHoja(`
     <div class="hoja-top"><h2>${nuevo?'Nuevo servicio':'Editar servicio'}</h2><button class="btn-txt" data-cerrar>Cerrar</button></div>
     <form id="fServ">
       <label>Nombre</label><input name="nombre" value="${esc(s.nombre)}" placeholder="Ej. Wispy" required>
-      <div class="fila">
-        <div><label>Duración</label>${selDur('duracion', s.duracion, false, 'Sin definir')}</div>
-        <div><label>Precio base ($)</label><input name="precio" type="number" inputmode="decimal" min="0" step="any" value="${s.precio}" placeholder="Opcional"></div>
-      </div>
+      <label>Descripción para tus clientas (opcional)</label><input name="desc" maxlength="120" value="${esc(s.desc||'')}" placeholder="Ej. Efecto natural, una extensión por pestaña">
+      <label>Duración</label>${selDur('duracion', s.duracion, false, 'Sin definir')}
+      <label>Cómo ven el precio tus clientas</label><select name="modo">${Object.entries(MODOS).map(([k,v])=>`<option value="${k}" ${(s.modo||'desde')===k?'selected':''}>${v}</option>`).join('')}</select>
+      <div class="fila" id="cajaPrecio"><div><label id="lbPrecio">Precio ($)</label><input name="precio" type="number" inputmode="decimal" min="0" step="any" value="${s.precio}"></div>
+        <div id="cajaMax"><label>Hasta ($)</label><input name="precioMax" type="number" inputmode="decimal" min="0" step="any" value="${s.precioMax??''}"></div></div>
+      <p class="muted">Se verá así: <b id="muestra"></b></p>
+      <div class="switch"><span>Se puede reservar en línea</span><input type="checkbox" name="enLinea" ${s.enLinea!==false?'checked':''}></div>
       <div class="switch"><span>Necesita retoque</span><input type="checkbox" name="retoque" ${s.retoque?'checked':''}></div>
-      <p class="muted">Si el precio o el tiempo varían, déjalos vacíos y elígelos en cada cita.</p>
       ${nuevo?'':`<div class="switch"><span>Mostrar al agendar</span><input type="checkbox" name="activo" ${s.activo?'checked':''}></div>`}
       <div style="height:12px"></div>
       <button class="btn" type="submit">Guardar</button>
       ${nuevo?'':`<button type="button" class="btn-peligro" style="width:100%;margin-top:8px" data-borrar-serv="${s.id}">${usado?'Este servicio tiene citas: mejor ocúltalo':'Eliminar servicio'}</button>`}
     </form>`);
+  const fs=$('#fServ'), verPrecio=()=>{ const m=fs.modo.value; $('#cajaPrecio').hidden=m==='diseno'; $('#cajaMax').hidden=m!=='rango'; $('#lbPrecio').textContent=m==='desde'?'Desde ($)':m==='rango'?'De ($)':'Precio ($)';
+    $('#muestra').textContent=precioTxt({modo:m,precio:fs.precio.value,precioMax:fs.precioMax.value}); };
+  fs.addEventListener('input',verPrecio); verPrecio();
   $('#fServ').addEventListener('submit',e=>{e.preventDefault(); const f=e.target;
-    const d={nombre:f.nombre.value.trim(), duracion:f.duracion.value===''?'':Number(f.duracion.value), precio:f.precio.value===''?'':Number(f.precio.value), activo:f.activo?f.activo.checked:true, retoque:f.retoque.checked};
+    const d={nombre:f.nombre.value.trim(), duracion:f.duracion.value===''?'':Number(f.duracion.value), precio:f.precio.value===''?'':Number(f.precio.value), activo:f.activo?f.activo.checked:true, retoque:f.retoque.checked, modo:f.modo.value, precioMax:f.precioMax.value===''?'':Number(f.precioMax.value), desc:f.desc.value.trim(), enLinea:f.enLinea.checked};
+    if(d.modo==='rango'&&!(d.precioMax>d.precio)){ aviso('El segundo precio debe ser mayor'); return; }
     if(nuevo) D.servicios.push({id:uid(),...d}); else Object.assign(s,d);
     guardar(); cerrarHoja(); render(); aviso('Servicio guardado');});
 }
@@ -811,6 +905,16 @@ document.addEventListener('click', e=>{
   if(ds.canjear){ const id=ds.canjear; pedirConfirmacion(`Se registrará que ${clienta(id).nombre} usó: ${lealtad(id).beneficio}.`,()=>canjear(id)); return; }
   if(ds.canjearCita){ const c=D.citas.find(x=>x.id===ds.canjearCita); canjear(c.clientaId,c.id); formCita(c); aviso('Beneficio canjeado'); return; }
   if(ds.waTarjeta){ enviarTarjeta(clienta(ds.waTarjeta)); return; }
+  if(ds.aceptar){ t.disabled=true; resolver(ds.aceptar,true); return; }
+  if(ds.rechazar){ const id=ds.rechazar, s=Nube.solicitudes.find(x=>x.id===id); abrirHoja(`<h2>¿Rechazar la solicitud de ${esc(s?.nombre)}?</h2><p>El horario volverá a quedar libre en tu página.</p><div class="fila"><button class="btn-2" data-cerrar>Cancelar</button><button class="btn" data-rechazar-ya="${esc(id)}">Rechazar</button></div>`); return; }
+  if(ds.rechazarYa){ cerrarHoja(); resolver(ds.rechazarYa,false); return; }
+  if('bloquear' in ds){ const b=D.bloqueados.includes(diaSel); D.bloqueados=b?D.bloqueados.filter(f=>f!==diaSel):[...D.bloqueados,diaSel]; guardar(); render(); aviso(b?'Día abierto':'Día cerrado'); return; }
+  if('verPagina' in ds){ $('#pagina iframe').src='reservar/index.html'; $('#pagina').hidden=false; return; }
+  if('cerrarPagina' in ds){ $('#pagina').hidden=true; $('#pagina iframe').src='about:blank'; if(Nube.modo==='demo'){ Nube.leerDemo(); alCambiarNube(); tab='agenda'; } render(); window.scrollTo(0,0); return; }
+  if('copiar' in ds){ const u=urlReservas(); (navigator.share?navigator.share({title:'Agenda tu cita en AE Lashes',url:u}):navigator.clipboard.writeText(u).then(()=>aviso('Enlace copiado'))).catch(e=>{ if(e.name!=='AbortError') abrirHoja(`<div class="hoja-top"><h2>Tu enlace</h2><button class="btn-txt" data-cerrar>Cerrar</button></div><p style="overflow-wrap:anywhere;user-select:all">${esc(u)}</p>`); }); return; }
+  if('esteTel' in ds){ Nube.usarEsteTelefono(); return; }
+  if('salir' in ds){ Nube.salir(); return; }
+  if('recuperar' in ds){ const c=$('#fEntrar').correo.value.trim(); if(!c){ aviso('Primero escribe tu correo'); return; } Nube.recuperar(c).then(()=>aviso('Te mandamos un correo para cambiarla'),()=>aviso('No se pudo enviar el correo')); return; }
   if('vaciar' in ds){ pedirConfirmacion('Se borrarán las citas y clientas de ejemplo. Tus servicios y ajustes se quedan.',()=>{ D.citas=[]; D.clientas=[]; D.lealtad.beneficio=''; D.ejemplo=false; }); return; }
   if(ds.borrarCita){ pedirConfirmacion('Se eliminará esta cita.',()=>{borrarImagenes(D.citas.filter(c=>c.id===ds.borrarCita)); D.citas=D.citas.filter(c=>c.id!==ds.borrarCita);}); return; }
   if(ds.borrarClienta){ const n=D.citas.filter(c=>c.clientaId===ds.borrarClienta).length;
@@ -827,7 +931,7 @@ $('#fab').addEventListener('click',()=>formCita(null, tab==='agenda'?{}:{fecha:f
 $('#velo').addEventListener('click',e=>{ if(e.target.id==='velo') cerrarHoja(); const m=e.target.closest('[data-ver-img]'); if(m&&m.src) verImagen(m.src); });
 $('#visor').addEventListener('click',()=>$('#visor').classList.remove('abierto'));
 
-cargar(); render();
+cargar(); if(!cargaMala) guardar(); render(); Nube.iniciar();
 if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} }
 </script>
 </body>
