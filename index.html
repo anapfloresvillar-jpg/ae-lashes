@@ -107,7 +107,7 @@ nav button.activo{color:var(--negro);font-weight:500}
 .lista-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--linea)}
 .lista-item:last-of-type{border-bottom:0}
 .lista-item>div:first-child{flex:1}
-[data-clienta],[data-editserv],[data-cita]{cursor:pointer}
+[data-clienta],[data-editserv],[data-cita],[data-msj]{cursor:pointer}
 .retoques{background:var(--rosa);margin:0 -20px 14px;padding:16px 20px 8px}
 .retoques h3{margin:0}
 .retoques .lista-item{border:0;padding:9px 0}
@@ -147,6 +147,9 @@ nav button.activo{color:var(--negro);font-weight:500}
 .switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
 .horario-dia{display:grid;grid-template-columns:46px 40px 1fr 1fr;gap:8px;align-items:center;margin:8px 0}
 .horario-dia input[type=time]{padding:8px;font-size:16px}
+/* mensajes */
+.dos{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.globo-wa{background:var(--rosa);border-radius:14px 14px 14px 4px;padding:12px 15px;white-space:pre-wrap;overflow-wrap:anywhere}
 /* solicitudes y reservas */
 [hidden]{display:none!important}
 nav button{position:relative}
@@ -207,6 +210,7 @@ function datosIniciales(){
     estudio:'AE Lashes',
     diasRetoque:21,
     equipo:uid(),          // identifica este teléfono en las reservas en línea
+    mensajes:{},           // textos de WhatsApp que ella cambió
     bloqueados:[],         // días cerrados a mano (vacaciones, imprevistos)
     reservas:{activa:true, whatsapp:'', nota:'', minHoras:12, maxDias:30},
     servicios:[
@@ -338,10 +342,53 @@ async function generarTarjeta(k){
   x.font=`400 36px ${F}`; x.fillText(completa?'Lo aplicamos en tu próxima cita':'Gracias por tu visita',W/2,H-70);
   return new Promise(ok=>cv.toBlob(b=>ok({blob:b, url:cv.toDataURL('image/png'), completa, llenas}),'image/png'));
 }
-const enEstudio = pre => nombreEstudio() ? ` ${pre} ${nombreEstudio()}` : '';
-function textoTarjeta(k){ const l=lealtad(k.id), nom=k.nombre.split(' ')[0];
-  return (l.enCiclo===0&&l.disponibles>0) ? `¡Felicidades, ${nom}! 🖤 Completaste tu tarjeta${enEstudio('de')} y ganaste ${l.beneficio}. Lo aplicamos en tu próxima cita.`
-    : `¡Gracias por tu visita, ${nom}! 🖤 Ya llevas ${l.enCiclo} de ${l.n} pestañas en tu tarjeta${enEstudio('de')}.`; }
+/* ============ MENSAJES DE WHATSAPP ============ */
+const DATOS_M = {nombre:'Nombre', servicios:'Servicios', fecha:'Fecha', hora:'Hora', dias:'Días que pasaron', beneficio:'Beneficio', visitas:'Visitas que lleva', meta:'Visitas para ganar', estudio:'Tu estudio', enlace:'Enlace para agendar'};
+const MENSAJES = {
+  recordatorio:{t:'Recordatorio de cita', cuando:'Al tocar "Recordar por WhatsApp" en una cita', d:['nombre','servicios','fecha','hora','estudio'],
+    x:'¡Hola {nombre}! 🖤 Te recuerdo tu cita de pestañas en {estudio} el {fecha} a las {hora} para {servicios}. Por favor llega sin rímel ni maquillaje en los ojos. ¡Te espero!'},
+  confirmacion:{t:'Cita confirmada', cuando:'Al aceptar una solicitud en línea', d:['nombre','servicios','fecha','hora','estudio'],
+    x:'¡Hola {nombre}! 🖤 Tu cita en {estudio} quedó confirmada para el {fecha} a las {hora}. Por favor llega sin rímel ni maquillaje en los ojos. ¡Te espero!'},
+  rechazo:{t:'Solicitud rechazada', cuando:'Al rechazar una solicitud en línea', d:['nombre','servicios','fecha','hora','estudio','enlace'],
+    x:'¡Hola {nombre}! 🖤 Vi tu solicitud para el {fecha} a las {hora}, pero no tengo ese espacio. ¿Te propongo otro horario?'},
+  retoque:{t:'Invitación a retoque', cuando:'Al tocar "Escribirle" en Les toca retoque', d:['nombre','dias','estudio','enlace'],
+    x:'¡Hola {nombre}! 🖤 Ya pasaron {dias} días desde tu última cita de pestañas en {estudio}. ¿Te agendo tu retoque?'},
+  tarjeta:{t:'Tarjeta de lealtad', cuando:'Al enviar la tarjeta después de una visita', d:['nombre','visitas','meta','beneficio','estudio'],
+    x:'¡Gracias por tu visita, {nombre}! 🖤 Ya llevas {visitas} de {meta} pestañas en tu tarjeta de {estudio}.'},
+  premio:{t:'Tarjeta completa', cuando:'Al enviar la tarjeta cuando ya ganó su beneficio', d:['nombre','beneficio','meta','estudio'],
+    x:'¡Felicidades, {nombre}! 🖤 Completaste tu tarjeta de {estudio} y ganaste {beneficio}. Lo aplicamos en tu próxima cita.'}
+};
+const plantilla = k => D.mensajes[k] || MENSAJES[k].x;
+const llenar = (txt,v) => txt.replace(/\{(\w+)\}/g,(m,c)=>c in v ? v[c] : m);
+const mensaje = (k,v) => llenar(plantilla(k), {estudio:nombreEstudio()||'AE Lashes', enlace:urlReservas(), ...v, nombre:String(v.nombre).trim().split(' ')[0]});
+const linkWa = (tel,txt) => `https://wa.me/${telLimpio(tel)}?text=${encodeURIComponent(txt)}`;
+const datosCita = (fecha,hora,ids) => ({fecha:fechaLarga(deISO(fecha)).toLowerCase(), hora:hora12(hora), servicios:ids.map(id=>servicio(id)?.nombre).filter(Boolean).join(' + ').toLowerCase()});
+function textoTarjeta(k){ const l=lealtad(k.id), llena=l.enCiclo===0&&l.disponibles>0;
+  return mensaje(llena?'premio':'tarjeta',{nombre:k.nombre, visitas:llena?l.n:l.enCiclo, meta:l.n, beneficio:l.beneficio}); }
+function formMensaje(k){
+  const m=MENSAJES[k], ej={nombre:'Fernanda', servicios:'híbridas', fecha:'viernes 15 de enero', hora:'4:00 pm', dias:D.diasRetoque, visitas:3, meta:lealtad('').n, beneficio:lealtad('').beneficio};
+  abrirHoja(`<div class="hoja-top"><h2>${m.t}</h2><button class="btn-txt" data-cerrar>Cerrar</button></div>
+    <p class="muted">${esc(m.cuando)}.</p>
+    <form id="fMsj"><label for="txMsj">Mensaje</label><textarea id="txMsj" name="texto" rows="7" maxlength="900">${esc(plantilla(k))}</textarea>
+      <label>Agregar un dato que se llena solo</label>
+      <div class="servs">${m.d.map(d=>`<button type="button" class="serv" data-dato="${d}">${DATOS_M[d]}</button>`).join('')}</div>
+      <div id="avMsj"></div>
+      <label>Así le llega a tu clienta</label><div class="globo-wa" id="verMsj"></div>
+      <div style="height:16px"></div><button class="btn" type="submit">Guardar mensaje</button>
+      <button type="button" class="btn-txt" style="width:100%;margin-top:6px" id="orig">Volver al mensaje original</button></form>`);
+  const f=$('#fMsj'), tx=f.texto;
+  const ver=()=>{ const t=llenar(tx.value,{estudio:nombreEstudio()||'AE Lashes',enlace:urlReservas(),...ej}); $('#verMsj').textContent=t||'Escribe un mensaje';
+    const mal=[...new Set(t.match(/\{[^{}\s]*\}?|\}/g)||[])], ajeno=Object.keys(DATOS_M).filter(d=>!m.d.includes(d)&&tx.value.includes('{'+d+'}'));
+    $('#avMsj').innerHTML=mal.length?`<div class="aviso">Esto no se va a llenar solo: <b>${esc(mal.join(' '))}</b>. Bórralo y agrega el dato con los botones.</div>`:ajeno.length?`<div class="aviso">Este mensaje no puede llenar: <b>${ajeno.map(d=>DATOS_M[d]).join(', ')}</b>. Usa los botones de abajo del mensaje.</div>`:'';
+    return !mal.length&&!ajeno.length; };
+  tx.addEventListener('input',ver); ver();
+  f.querySelectorAll('[data-dato]').forEach(b=>b.addEventListener('click',()=>{ const i=tx.selectionStart??tx.value.length, j=tx.selectionEnd??i, a=tx.value.slice(0,i), z=tx.value.slice(j), d='{'+b.dataset.dato+'}';
+    const t=(a&&!/[\s¡¿(]$/.test(a)?' ':'')+d+(z&&!/^[\s.,;:!?)]/.test(z)?' ':''); tx.value=a+t+z; tx.focus(); tx.setSelectionRange(i+t.length,i+t.length); ver(); }));
+  tx.setSelectionRange(tx.value.length,tx.value.length);
+  $('#orig').addEventListener('click',()=>{ tx.value=m.x; ver(); aviso('Toca Guardar para usarlo'); });
+  f.addEventListener('submit',e=>{ e.preventDefault(); const t=tx.value.trim(); if(!t){ aviso('El mensaje está vacío'); return; } if(!ver()){ $('#avMsj').scrollIntoView({block:'center'}); return; }
+    if(t===m.x) delete D.mensajes[k]; else D.mensajes[k]=t; guardar(); cerrarHoja(); render(); aviso('Mensaje guardado'); });
+}
 async function enviarTarjeta(k){
   const t=await generarTarjeta(k); const file=new File([t.blob],`tarjeta-${k.nombre.split(' ')[0].toLowerCase()}.png`,{type:'image/png'});
   try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], text:textoTarjeta(k)}); return; } }
@@ -407,8 +454,7 @@ function porRetocar(){
     const dias=Math.round((deISO(hoy)-deISO(u.fecha))/864e5); if(dias>=D.diasRetoque) out.push({k,dias}); });
   return out.sort((a,b)=>a.dias-b.dias);
 }
-function linkRetoque(k,dias){ const t=`¡Hola ${k.nombre.split(' ')[0]}! 🖤 Ya pasaron ${dias} días desde tu última cita de pestañas${enEstudio('en')}. ¿Te agendo tu retoque?`;
-  return `https://wa.me/${telLimpio(k.tel)}?text=${encodeURIComponent(t)}`; }
+const linkRetoque = (k,dias) => linkWa(k.tel, mensaje('retoque',{nombre:k.nombre,dias}));
 
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('activo', b.dataset.tab===tab));
@@ -484,7 +530,7 @@ function alCambiarNube(){ const n=enPuerta().length, b=$('#globo'); b.textConten
   if($('#velo').classList.contains('abierto')||document.activeElement?.matches('input,select,textarea')) return; // no interrumpir lo que está escribiendo
   if(tab==='agenda'||tab==='ajustes') render(); }
 async function resolver(id, ok){
-  const s=Nube.solicitudes.find(x=>x.id===id); if(!s) return; const nom=String(s.nombre).trim(), cuando=`el ${fechaLarga(deISO(s.fecha)).toLowerCase()} a las ${hora12(aHora(s.ini))}`;
+  const s=Nube.solicitudes.find(x=>x.id===id); if(!s) return; const nom=String(s.nombre).trim();
   if(ok && !D.citas.some(c=>c.id==='sol-'+id)){
     const tel=x=>telLimpio(x).slice(-10); let k=D.clientas.find(x=>x.tel&&tel(x.tel)===tel(s.tel)) || D.clientas.find(x=>!x.tel&&x.nombre.toLowerCase()===nom.toLowerCase());
     if(!k){ k={id:uid(),nombre:nom,tel:s.tel,notas:''}; D.clientas.push(k); } else if(!k.tel) k.tel=s.tel;
@@ -495,11 +541,10 @@ async function resolver(id, ok){
   try{ await Nube.resolver(s, ok?'aceptada':'rechazada'); }
   catch(e){ aviso(ok?'La cita se guardó, pero falta avisar a la página. Revisa tu internet.':'No se pudo rechazar. Revisa tu internet.'); render(); return; }
   tab='agenda'; render(); window.scrollTo(0,0);
-  const t=ok ? `¡Hola ${nom.split(' ')[0]}! 🖤 Tu cita${enEstudio('en')} quedó confirmada para ${cuando}. Por favor llega sin rímel ni maquillaje en los ojos. ¡Te espero!`
-    : `¡Hola ${nom.split(' ')[0]}! 🖤 Vi tu solicitud para ${cuando}, pero no tengo ese espacio. ¿Te propongo otro horario?`;
+  const t=mensaje(ok?'confirmacion':'rechazo',{nombre:nom, ...datosCita(s.fecha,aHora(s.ini),s.servicios)});
   abrirHoja(`<div class="hoja-top"><h2>${ok?'Cita confirmada':'Solicitud rechazada'}</h2><button class="btn-txt" data-cerrar>Cerrar</button></div>
     <p>Avísale a ${esc(nom.split(' ')[0])}. El mensaje ya va escrito, solo tocas Enviar.</p><p class="muted">${esc(t)}</p>
-    <a class="btn enlace" href="https://wa.me/${telLimpio(s.tel)}?text=${encodeURIComponent(t)}" target="_blank" rel="noopener">Avisarle por WhatsApp</a>`);
+    <a class="btn enlace" href="${esc(linkWa(s.tel,t))}" target="_blank" rel="noopener">Avisarle por WhatsApp</a>`);
 }
 const urlReservas = () => new URL('reservar/', location.href.split(/[?#]/)[0]).href;
 function vReservas(){
@@ -671,13 +716,7 @@ function formCita(cita, preset={}){
   });
 }
 
-function recordatorio(c){
-  const k=clienta(c.clientaId); if(!k?.tel) return '';
-  const d=deISO(c.fecha);
-  const servs=c.servicios.map(id=>servicio(id)?.nombre).filter(Boolean).join(' + ');
-  const txt=`¡Hola ${k.nombre.split(' ')[0]}! 🖤 Te recuerdo tu cita de pestañas${enEstudio('en')} el ${fechaLarga(d).toLowerCase()} a las ${hora12(c.hora)} para ${servs.toLowerCase()}. Por favor llega sin rímel ni maquillaje en los ojos. ¡Te espero!`;
-  return `https://wa.me/${telLimpio(k.tel)}?text=${encodeURIComponent(txt)}`;
-}
+function recordatorio(c){ const k=clienta(c.clientaId); return k?.tel ? linkWa(k.tel, mensaje('recordatorio',{nombre:k.nombre, ...datosCita(c.fecha,c.hora,c.servicios)})) : ''; }
 
 /* ============ CLIENTAS ============ */
 function vClientas(){
@@ -785,6 +824,8 @@ function vAjustes(){
       <label>Tiempo libre entre citas (minutos)</label>
       <input type="number" min="0" step="5" id="margen" value="${D.margen}">
     </div>
+    <h3>Mensajes</h3>
+    <div class="card"><p class="muted" style="margin-top:0">Los textos que se mandan por WhatsApp. Toca uno para cambiarlo.</p>${Object.entries(MENSAJES).map(([k,m])=>`<div class="lista-item" data-msj="${k}"><div><b>${m.t}</b><div class="muted dos">${esc(plantilla(k))}</div></div><span class="muted">›</span></div>`).join('')}</div>
     <h3>Retoques</h3>
     <div class="card"><label style="margin-top:0">Avisar que toca retoque después de (días)</label><input type="number" id="diasRet" inputmode="numeric" min="7" max="60" value="${D.diasRetoque}">
       <p class="muted">En Clientas verás a quién ya le toca y no tiene cita próxima.</p></div>
@@ -806,7 +847,7 @@ function vAjustes(){
       <div class="fila"><button class="btn-2" data-exportar>Hacer respaldo</button><button class="btn-2" data-importar>Cargar respaldo</button></div>
       <input type="file" id="archivo" hidden>
     </div>
-    <p class="muted" style="text-align:center">AE Lashes, versión 2.0</p>`;
+    <p class="muted" style="text-align:center">AE Lashes, versión 2.1</p>`;
   document.querySelectorAll('[data-h-abierto],[data-h-ini],[data-h-fin]').forEach(el=>el.addEventListener('change',()=>{
     const i=el.dataset.hAbierto??el.dataset.hIni??el.dataset.hFin;
     if('hAbierto' in el.dataset) D.horario[i].abierto=el.checked;
@@ -885,7 +926,7 @@ function pedirConfirmacion(msg, accion){
 
 /* ============ EVENTOS ============ */
 document.addEventListener('click', e=>{
-  const t=e.target.closest('button,[data-cita],[data-clienta],[data-editserv],[data-nueva-hora]'); if(!t) return;
+  const t=e.target.closest('button,[data-msj],[data-cita],[data-clienta],[data-editserv],[data-nueva-hora]'); if(!t) return;
   const ds=t.dataset;
   if(ds.tab){ tab=ds.tab; render(); window.scrollTo(0,0); return; }
   if(ds.dia){ diaSel=ds.dia; render(); return; }
@@ -905,6 +946,7 @@ document.addEventListener('click', e=>{
   if(ds.canjear){ const id=ds.canjear; pedirConfirmacion(`Se registrará que ${clienta(id).nombre} usó: ${lealtad(id).beneficio}.`,()=>canjear(id)); return; }
   if(ds.canjearCita){ const c=D.citas.find(x=>x.id===ds.canjearCita); canjear(c.clientaId,c.id); formCita(c); aviso('Beneficio canjeado'); return; }
   if(ds.waTarjeta){ enviarTarjeta(clienta(ds.waTarjeta)); return; }
+  if(ds.msj){ formMensaje(ds.msj); return; }
   if(ds.aceptar){ t.disabled=true; resolver(ds.aceptar,true); return; }
   if(ds.rechazar){ const id=ds.rechazar, s=Nube.solicitudes.find(x=>x.id===id); abrirHoja(`<h2>¿Rechazar la solicitud de ${esc(s?.nombre)}?</h2><p>El horario volverá a quedar libre en tu página.</p><div class="fila"><button class="btn-2" data-cerrar>Cancelar</button><button class="btn" data-rechazar-ya="${esc(id)}">Rechazar</button></div>`); return; }
   if(ds.rechazarYa){ cerrarHoja(); resolver(ds.rechazarYa,false); return; }
