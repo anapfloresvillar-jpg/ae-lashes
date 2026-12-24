@@ -161,7 +161,7 @@ a.btn-n.claro{background:#fff;color:var(--negro)}
 /* instagram */
 .ig{width:100%;gap:10px;margin-bottom:24px}
 .vista.ancha button{flex:1}
-#igImg{display:block;margin:14px auto;border-radius:12px;background:var(--rosa);width:auto;max-width:100%;height:46vh}
+#igImg{display:block;margin:14px auto;border-radius:12px;border:1px solid var(--linea);width:auto;max-width:100%;height:46vh}
 /* mensajes */
 .hoy-msj{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--negro);border-radius:12px;padding:12px 12px 12px 16px;margin-bottom:22px}
 .hoy-msj b{font-size:19px}
@@ -624,11 +624,11 @@ async function imagenMes(y,m,formato,frase){
   // en historias, Instagram tapa unos 250 px arriba y 340 abajo: todo lo importante queda en medio
   const g=hist?{logo:350,yLogo:225,tit:715,tam:150,dias:810,fila:880,paso:104,r:44,num:46,ley:1494,frase:1580}:{logo:215,yLogo:40,tit:365,tam:120,dias:450,fila:515,paso:100,r:42,num:44,ley:1125,frase:1255};
   const N='#0A0A0A', F='Jost,-apple-system,"Segoe UI",sans-serif', offs=(new Date(y,m,1).getDay()+6)%7, n=new Date(y,m+1,0).getDate(), filas=Math.ceil((offs+n)/7), baja=(6-filas)*g.paso/2;
-  x.fillStyle=ROSA; x.fillRect(0,0,W,H); x.textAlign='center'; x.fillStyle=N;
+  x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.textAlign='center'; x.fillStyle=N;
   const logo=await cargarLogo(); if(logo) x.drawImage(logo,(W-g.logo)/2,g.yLogo,g.logo,g.logo);
   x.font=`300 ${g.tam}px ${F}`; x.fillText(MESES[m].replace(/^./,c=>c.toUpperCase()),W/2,g.tit);
   const col=i=>120+i*140; x.font=`400 34px ${F}`; ['Lu','Ma','Mi','Ju','Vi','Sá','Do'].forEach((d,i)=>x.fillText(d,col(i),g.dias));
-  const marca=(cx,cy,r,e)=>{ x.beginPath(); x.arc(cx,cy,r,0,7); if(e==='libre'){ x.fillStyle='#fff'; x.fill(); } if(e==='pocos'){ x.lineWidth=4; x.strokeStyle='#fff'; x.stroke(); } };
+  const marca=(cx,cy,r,e)=>{ x.beginPath(); x.arc(cx,cy,r,0,7); if(e==='libre'){ x.fillStyle='#F5CFD9'; x.fill(); } if(e==='pocos'){ x.lineWidth=4; x.strokeStyle='#E5A9B9'; x.stroke(); } };
   const raya=(cx,cy,r)=>{ x.beginPath(); x.moveTo(cx-r,cy+r*.55); x.lineTo(cx+r,cy-r*.55); x.lineWidth=3; x.strokeStyle='rgba(10,10,10,.55)'; x.stroke(); };
   for(let d=1;d<=n;d++){ const i=offs+d-1, cx=col(i%7), cy=g.fila+Math.floor(i/7)*g.paso+(baja?baja*.35:0), e=estadoDia(`${y}-${pad(m+1)}-${pad(d)}`);
     marca(cx,cy,g.r,e); x.font=`${e==='libre'||e==='pocos'?500:400} ${g.num}px ${F}`; x.fillStyle=e==='cerrado'?'rgba(10,10,10,.32)':e==='lleno'?'rgba(10,10,10,.6)':N; x.fillText(d,cx,cy+g.num*.34); if(e==='lleno') raya(cx,cy,g.r*.75); }
@@ -998,7 +998,7 @@ function vAjustes(){
       <div class="fila"><button class="btn-2" data-exportar>Hacer respaldo</button><button class="btn-2" data-importar>Cargar respaldo</button></div>
       <input type="file" id="archivo" hidden>
     </div>
-    <p class="muted" style="text-align:center">AE Lashes, versión 2.4</p>`;
+    <p class="muted" style="text-align:center">AE Lashes, versión 2.5</p>`;
   document.querySelectorAll('[data-h-abierto],[data-h-ini],[data-h-fin]').forEach(el=>el.addEventListener('change',()=>{
     const i=el.dataset.hAbierto??el.dataset.hIni??el.dataset.hFin;
     if('hAbierto' in el.dataset) D.horario[i].abierto=el.checked;
