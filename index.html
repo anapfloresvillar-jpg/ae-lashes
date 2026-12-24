@@ -68,15 +68,23 @@ nav button.activo{color:var(--negro);font-weight:500}
 .flechas{display:flex;flex:none}
 .flechas button{padding:0 10px;min-width:42px;font-size:26px;font-weight:300;line-height:1}
 .flechas button[data-hoy]{font-size:16px;font-weight:500}
-.semana{display:grid;grid-template-columns:repeat(7,1fr);margin:18px -6px 22px}
-.dia{padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
-.dia small{font-size:13px;color:var(--gris)}
+.semana{display:grid;grid-template-columns:repeat(7,1fr);margin:16px -6px 18px}
+.semana>small{font-size:13px;color:var(--gris);text-align:center;padding-bottom:4px}
+.dia{padding:2px 0;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:50px}
 .dia b{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:19px;font-weight:400}
 .dia.hoy b{box-shadow:inset 0 0 0 1px var(--negro)}
 .dia.sel b{background:var(--negro);color:#fff;font-weight:500}
 .dia.cerrado:not(.sel) b{color:#8A8A8A}
-.puntos{display:flex;gap:3px;height:8px}
-.puntos i{width:6px;height:6px;border-radius:50%;background:var(--rosa2)}
+.dia.vac:not(.sel) b{background:var(--rosa);color:var(--negro)}
+.barra-cal{display:flex;justify-content:space-between;align-items:center;color:var(--gris);margin-top:4px}
+.vista{display:flex;background:var(--suave);border-radius:10px;padding:3px}
+.vista button{min-height:36px;padding:4px 14px;border-radius:8px;font-size:16px;color:var(--gris)}
+.vista [aria-pressed=true]{background:var(--negro);color:#fff;font-weight:500}
+.ley{margin:-12px 0 16px}
+.dia-tit{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 14px}.dia-tit h2{white-space:nowrap}.dia-tit p{margin:0;text-align:right}
+.fila-dia{display:flex;flex-wrap:wrap;gap:0 24px}
+.puntos{display:flex;gap:3px;height:6px}
+.puntos i{width:6px;height:6px;border-radius:50%;background:#D68BA0}
 .tramo{display:grid;grid-template-columns:70px 1fr;margin-bottom:6px}
 .hora{font-size:15px;color:var(--gris);padding-top:12px;white-space:nowrap}
 .bloque{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:11px 14px;line-height:1.3;width:100%}
@@ -111,6 +119,9 @@ nav button.activo{color:var(--negro);font-weight:500}
 .retoques{background:var(--rosa);margin:0 -20px 14px;padding:16px 20px 8px}
 .retoques h3{margin:0}
 .retoques .lista-item{border:0;padding:9px 0}
+.retoques p{margin:6px 0 8px;font-size:16px}.retoques .sub{font-weight:500;margin:14px 0 2px;font-size:17px;border-top:1px solid var(--rosa2);padding-top:12px}
+.retoques .baja{padding:6px 0;min-height:40px}
+a.btn-n.claro{background:#fff;color:var(--negro)}
 .chip{display:inline-block;font-size:14px;padding:2px 10px;border-radius:14px;background:var(--suave);margin-top:4px;white-space:nowrap}
 .chip.ok{background:var(--negro);color:#fff}.chip.gris{color:var(--gris)}.chip.alerta{background:var(--rosa)}
 /* ganancias */
@@ -154,7 +165,7 @@ nav button.activo{color:var(--negro);font-weight:500}
 [hidden]{display:none!important}
 nav button{position:relative}
 #globo{position:absolute;top:2px;left:calc(50% + 6px);min-width:19px;height:19px;border-radius:10px;background:var(--rosa2);color:var(--negro);font-size:13px;font-weight:500;line-height:19px;padding:0 5px}
-.sols{margin:-8px -20px 22px;padding-bottom:16px}
+.sols{margin:0 -20px 22px;padding-bottom:16px}
 .sol{padding:12px 0 4px}.sol+.sol{border-top:1px solid var(--rosa2);margin-top:12px}.sol>b{font-size:20px}
 .sol .nota{margin-top:4px;font-size:15px}
 .sol .acciones{margin-top:10px}
@@ -211,7 +222,9 @@ function datosIniciales(){
     diasRetoque:21,
     equipo:uid(),          // identifica este teléfono en las reservas en línea
     mensajes:{},           // textos de WhatsApp que ella cambió
-    bloqueados:[],         // días cerrados a mano (vacaciones, imprevistos)
+    bloqueados:[],         // días sueltos cerrados a mano
+    vacaciones:[],         // {id, ini, fin} con ambos días incluidos
+    vistaCal:'mes',
     reservas:{activa:true, whatsapp:'', nota:'', minHoras:12, maxDias:30},
     servicios:[
       s('Clásicas',true), s('Híbridas',true), s('Volumen',true), s('Mega volumen',true),
@@ -422,7 +435,10 @@ function selDur(name, valor, requerido, vacio){
   const ops=[...DURACIONES]; if(v && !ops.includes(v)) { ops.push(v); ops.sort((a,b)=>a-b); }
   return `<select name="${name}" ${requerido?'required':''}><option value="">${vacio}</option>${ops.map(m=>`<option value="${m}" ${m===v?'selected':''}>${durTxt(m)}</option>`).join('')}</select>`;
 }
-const abre = f => D.horario[deISO(f).getDay()].abierto && !D.bloqueados.includes(f);
+const abre = f => D.horario[deISO(f).getDay()].abierto && !D.bloqueados.includes(f) && !vacDe(f);
+const vacDe = f => D.vacaciones.find(v=>v.ini<=f&&f<=v.fin);
+const corta = f => `${deISO(f).getDate()} de ${MESES[deISO(f).getMonth()]}`;
+const rangoTxt = v => v.ini===v.fin ? corta(v.ini) : v.ini.slice(0,7)===v.fin.slice(0,7) ? `${deISO(v.ini).getDate()} al ${corta(v.fin)}` : `${corta(v.ini)} al ${corta(v.fin)}`;
 // cómo ven el precio las clientas
 const MODOS = {desde:'Desde $…', fijo:'Precio fijo', rango:'Rango (de $… a $…)', diseno:'Según el diseño, sin precio'};
 function precioTxt(s){ const m=s.modo||'desde', p=Number(s.precio), x=Number(s.precioMax);
@@ -445,15 +461,25 @@ const proxima = () => { const n=new Date(), hoy=fISO(n), m=n.getHours()*60+n.get
 const medidasTxt = m => { m=m||{}; return [m.curva&&`Curva ${m.curva}`, m.grosor&&`${m.grosor} mm`, m.largo&&`largo ${m.largo}`].filter(Boolean).join(', '); };
 const ultimaCon = (clientaId, menos) => D.citas.filter(c=>c.clientaId===clientaId && c.id!==menos && c.estado!=='cancelada' && medidasTxt(c.medidas)).sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora))[0];
 // clientas cuya última visita ya cumplió los días de retoque y no tienen cita próxima
-function porRetocar(){
+function retoques(){ // todas las que necesitan retoque y no tienen cita próxima, con los días que llevan
   const hoy=fISO(new Date()), out=[];
   D.clientas.forEach(k=>{ const cs=D.citas.filter(c=>c.clientaId===k.id);
     if(cs.some(c=>c.estado==='agendada'&&c.fecha>=hoy)) return;
     const u=cs.filter(c=>c.estado==='completada').sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora))[0];
     if(!u||!u.servicios.some(id=>servicio(id)?.retoque)) return;
-    const dias=Math.round((deISO(hoy)-deISO(u.fecha))/864e5); if(dias>=D.diasRetoque) out.push({k,dias}); });
-  return out.sort((a,b)=>a.dias-b.dias);
+    out.push({k,dias:Math.round((deISO(hoy)-deISO(u.fecha))/864e5)}); });
+  return out.sort((a,b)=>b.dias-a.dias);
 }
+function vRetoques(){
+  const L=retoques(), hoy=fISO(new Date()), toca=L.filter(x=>x.dias>=D.diasRetoque).reverse(), pronto=L.filter(x=>x.dias<D.diasRetoque);
+  const ah=new Date(), m=ah.getHours()*60+ah.getMinutes(), sin=D.citas.filter(c=>c.estado==='agendada'&&(c.fecha<hoy||(c.fecha===hoy&&aMin(c.hora)+c.duracion<m))).sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora));
+  const cuando=n=>n<=0?'hoy':n===1?'ayer':`hace ${n} días`;
+  return `<div class="retoques"><h3>Retoques</h3>
+    ${toca.map(({k,dias})=>{ const av=k.avisoRetoque&&Math.round((deISO(hoy)-deISO(k.avisoRetoque))/864e5), ya=av!=null&&av!==''&&av<dias;
+      return `<div class="lista-item"><div data-clienta="${k.id}"><b>${esc(k.nombre)}</b><div>Vino hace ${dias} días${ya?`. Le escribiste ${cuando(av)}`:''}</div></div>${k.tel?`<a class="btn-n ${ya?'claro':''}" data-avisada="${k.id}" href="${esc(linkRetoque(k,dias))}" target="_blank" rel="noopener">${ya?'Otra vez':'Escribirle'}</a>`:`<button class="btn-n" data-nueva-para="${k.id}">Agendar</button>`}</div>`; }).join('')||`<p>Hoy a nadie le toca. Aquí saldrá quien cumpla ${D.diasRetoque} días de su última cita, para escribirle.</p>`}
+    ${pronto.length?`<p class="sub">Próximas</p>${pronto.slice(0,5).map(({k,dias})=>`<div class="lista-item baja" data-clienta="${k.id}"><span>${esc(k.nombre)}</span><span>${D.diasRetoque-dias===1?'mañana':`en ${D.diasRetoque-dias} días`}</span></div>`).join('')}`:''}
+    ${sin.length?`<p class="sub">Falta marcar si vinieron</p><p>Mientras no las marques como completadas, no cuentan para el retoque.</p>${sin.slice(0,5).map(c=>`<div class="lista-item baja" data-sin-marcar="${c.id}"><span>${esc(clienta(c.clientaId)?.nombre||'Sin nombre')}</span><span>${corta(c.fecha)} ›</span></div>`).join('')}`:''}
+  </div>`; }
 const linkRetoque = (k,dias) => linkWa(k.tel, mensaje('retoque',{nombre:k.nombre,dias}));
 
 function render(){
@@ -467,22 +493,25 @@ function citasDe(fecha){ return D.citas.filter(c=>c.fecha===fecha).sort((a,b)=>a
 
 function vAgenda(){
   const sel = deISO(diaSel), hoy = fISO(new Date());
-  const ini = new Date(sel); ini.setDate(ini.getDate()-(ini.getDay()+6)%7); // semana de lunes a domingo
-  const sig = proxima()?.id;
-  let tira='';
-  for(let i=0;i<7;i++){
-    const d=new Date(ini); d.setDate(ini.getDate()+i); const iso=fISO(d);
-    const hay = D.citas.filter(c=>c.fecha===iso && c.estado!=='cancelada');
-    tira += `<button class="dia ${iso===diaSel?'sel':''} ${iso===hoy?'hoy':''} ${abre(iso)?'':'cerrado'}" data-dia="${iso}" aria-label="${fechaLarga(d)}">
-      <small>${DIAS_C[d.getDay()]}</small><b>${d.getDate()}</b><span class="puntos">${hay.length?'<i></i>':''}</span></button>`;
+  const esMes = D.vistaCal!=='semana', y=sel.getFullYear(), m=sel.getMonth();
+  const ini = esMes ? new Date(y,m,1) : new Date(sel); if(!esMes) ini.setDate(ini.getDate()-(ini.getDay()+6)%7); // semanas de lunes a domingo
+  const total = esMes ? new Date(y,m+1,0).getDate() : 7, sig = proxima()?.id;
+  let tira=[1,2,3,4,5,6,0].map(i=>`<small>${DIAS_C[i]}</small>`).join('')+(esMes?'<span></span>'.repeat((ini.getDay()+6)%7):''), hayVac=false;
+  for(let i=0;i<total;i++){
+    const d=new Date(ini); d.setDate(ini.getDate()+i); const iso=fISO(d), vac=vacDe(iso); if(vac) hayVac=true;
+    const n = D.citas.filter(c=>c.fecha===iso && c.estado!=='cancelada').length;
+    tira += `<button class="dia ${iso===diaSel?'sel':''} ${iso===hoy?'hoy':''} ${vac?'vac':''} ${abre(iso)?'':'cerrado'}" data-dia="${iso}" aria-label="${fechaLarga(d)}, ${vac?'vacaciones':n===1?'1 cita':n+' citas'}">
+      <b>${d.getDate()}</b><span class="puntos">${'<i></i>'.repeat(Math.min(3,n))}</span></button>`;
   }
-  const h = {...D.horario[sel.getDay()], abierto:abre(diaSel)}, bloq=D.bloqueados.includes(diaSel), lista = citasDe(diaSel), activas = lista.filter(c=>c.estado!=='cancelada');
+  const h = {...D.horario[sel.getDay()], abierto:abre(diaSel)}, bloq=D.bloqueados.includes(diaSel), vac=vacDe(diaSel), lista = citasDe(diaSel), activas = lista.filter(c=>c.estado!=='cancelada');
   let html = `
     ${D.ejemplo?`<div class="ejemplo"><span>Citas de ejemplo</span><button data-vaciar>Borrarlas</button></div>`:''}
-    <div class="titular"><div><h1>${DIAS[sel.getDay()]} ${sel.getDate()}</h1>
-      <p class="muted">${MESES[sel.getMonth()].replace(/^./,c=>c.toUpperCase())}, ${h.abierto ? `${hora12(h.ini)} a ${hora12(h.fin)}` : 'día cerrado'}</p></div>
-      <div class="flechas">${diaSel!==hoy?'<button data-hoy>Hoy</button>':''}<button data-mover="-7" aria-label="Semana anterior">‹</button><button data-mover="7" aria-label="Semana siguiente">›</button></div></div>
-    <div class="semana">${tira}</div>${vSolicitudes()}`;
+    ${vSolicitudes()}
+    <div class="titular"><h1>${MESES[m].replace(/^./,c=>c.toUpperCase())}</h1>
+      <div class="flechas">${diaSel!==hoy?'<button data-hoy>Hoy</button>':''}<button data-mover="-1" aria-label="${esMes?'Mes':'Semana'} anterior">‹</button><button data-mover="1" aria-label="${esMes?'Mes':'Semana'} siguiente">›</button></div></div>
+    <div class="barra-cal"><span>${y}</span><div class="vista"><button data-vista="mes" aria-pressed="${esMes}">Mes</button><button data-vista="semana" aria-pressed="${!esMes}">Semana</button></div></div>
+    <div class="semana">${tira}</div>${hayVac?'<p class="muted ley">En rosa, tus vacaciones.</p>':''}
+    <div class="dia-tit"><h2>${DIAS[sel.getDay()]} ${sel.getDate()}</h2><p class="muted">${vac?'De vacaciones':h.abierto?`${hora12(h.ini)} a ${hora12(h.fin)}`:'Día cerrado'}</p></div>`;
   const filas = lista.map(c=>{
     const cl = clienta(c.clientaId) || {nombre:'(sin nombre)'}, l=lealtad(c.clientaId), med=medidasTxt(c.medidas);
     const servs = c.servicios.map(id=>servicio(id)?.nombre||'Servicio eliminado');
@@ -502,8 +531,8 @@ function vAgenda(){
     libres.forEach(l=>filas.push([l[0], `<div class="tramo"><div class="hora">${hora12(aHora(l[0]))}</div><button class="libre" data-nueva-hora="${aHora(l[0])}">Libre, ${durTxt(l[1]-l[0])}</button></div>`]));
     html += filas.sort((a,b)=>a[0]-b[0]).map(f=>f[1]).join('');
   }
-  if(!lista.length) html += `<div class="vacio">${!h.abierto&&diaSel>=hoy?(bloq?'Cerraste este día.':'Este día no abres.')+' Puedes agendar como excepción.':diaSel<hoy?'No hubo citas este día.':'Sin citas todavía. Toca un espacio libre para agendar.'}</div>`;
-  if(diaSel>=hoy && D.horario[sel.getDay()].abierto) html += `<button class="cerrar-dia" data-bloquear>${bloq?'Volver a abrir este día':'Cerrar este día'}</button>`;
+  if(!lista.length) html += `<div class="vacio">${!h.abierto&&diaSel>=hoy?(vac?'Estás de vacaciones.':bloq?'Cerraste este día.':'Este día no abres.')+' Puedes agendar como excepción.':diaSel<hoy?'No hubo citas este día.':'Sin citas todavía. Toca un espacio libre para agendar.'}</div>`;
+  if(diaSel>=hoy) html += `<div class="fila-dia">${vac?`<button class="cerrar-dia" data-vac="${vac.id}">Cambiar vacaciones</button>`:`${D.horario[sel.getDay()].abierto?`<button class="cerrar-dia" data-bloquear>${bloq?'Volver a abrir este día':'Cerrar este día'}</button>`:''}<button class="cerrar-dia" data-vac="">Poner vacaciones</button>`}</div>`;
   $('#vista').innerHTML = html;
   pintarImagenes($('#vista'));
 }
@@ -524,6 +553,7 @@ function vSolicitudes(){ const L=enPuerta(); if(!L.length) return '';
   return `<div class="retoques sols"><h3>${L.length===1?'1 solicitud nueva':L.length+' solicitudes nuevas'}</h3>${L.map(s=>{ const ch=choque(s);
     return `<div class="sol"><b>${esc(s.nombre)}</b><div>${esc(s.servicios.map(id=>servicio(id)?.nombre||'Servicio eliminado').join(' + '))}</div>
       <div>${fechaLarga(deISO(s.fecha))}, ${hora12(aHora(s.ini))} a ${hora12(aHora(s.fin))}</div>${s.nota?`<div class="nota">${esc(s.nota)}</div>`:''}
+      ${!abre(s.fecha)?`<div><b>${vacDe(s.fecha)?'Ese día estás de vacaciones':'Ese día está cerrado'}</b></div>`:''}
       ${ch?`<div><b>Se empalma con ${esc(clienta(ch.clientaId)?.nombre||'otra cita')}</b></div>`:''}
       <div class="acciones"><button class="fuerte" data-aceptar="${esc(s.id)}">Aceptar</button><button data-rechazar="${esc(s.id)}">Rechazar</button></div></div>`; }).join('')}</div>`; }
 function alCambiarNube(){ const n=enPuerta().length, b=$('#globo'); b.textContent=n; b.hidden=!n;
@@ -569,6 +599,25 @@ function ligarReservas(){
   const on=(id,fn)=>$(id)?.addEventListener('change',e=>{ fn(e.target); guardar(); aviso('Guardado'); });
   on('#rActiva',t=>D.reservas.activa=t.checked); on('#rWa',t=>D.reservas.whatsapp=t.value.trim()); on('#rMin',t=>D.reservas.minHoras=Number(t.value)); on('#rMax',t=>D.reservas.maxDias=Number(t.value)); on('#rNota',t=>D.reservas.nota=t.value.trim());
   $('#fEntrar')?.addEventListener('submit',async e=>{ e.preventDefault(); const f=e.target; try{ await Nube.entrar(f.correo.value.trim(),f.clave.value); aviso('Sesión iniciada'); document.activeElement?.blur(); render(); }catch(err){ aviso(/network/.test(err.code)?'Sin internet':'Correo o contraseña incorrectos'); } });
+}
+
+/* ============ VACACIONES ============ */
+function formVacaciones(v){
+  const hoy=fISO(new Date()), ini=v?v.ini:(tab==='agenda'&&diaSel>=hoy?diaSel:hoy);
+  abrirHoja(`<div class="hoja-top"><h2>${v?'Cambiar vacaciones':'Poner vacaciones'}</h2><button class="btn-txt" data-cerrar>Cerrar</button></div>
+    <p class="muted">Tus clientas no podrán pedir cita en esos días.</p>
+    <form id="fVac"><div class="fila"><div><label>Primer día</label><input name="ini" type="date" value="${ini}" required></div><div><label>Último día</label><input name="fin" type="date" value="${v?v.fin:ini}" required></div></div>
+      <div id="avVac"></div><div style="height:16px"></div><button class="btn" type="submit">Guardar vacaciones</button>
+      ${v?`<button type="button" class="btn-peligro" style="width:100%;margin-top:8px" id="quitarVac">Quitar vacaciones</button>`:''}</form>`);
+  const f=$('#fVac'), ver=()=>{ const a=f.ini.value,z=f.fin.value; if(!a||!z){ $('#avVac').innerHTML=''; return false; }
+    if(z<a){ $('#avVac').innerHTML='<div class="aviso error">El último día debe ser después del primero.</div>'; return false; }
+    const dias=Math.round((deISO(z)-deISO(a))/864e5)+1, cs=D.citas.filter(c=>c.fecha>=a&&c.fecha<=z&&c.estado==='agendada').sort((x,y)=>(x.fecha+x.hora).localeCompare(y.fecha+y.hora));
+    $('#avVac').innerHTML=`<p style="margin-top:14px">${dias===1?'1 día':dias+' días'}. ${dias>120?'Revisa las fechas, es mucho tiempo. ':''}Regresas el ${(()=>{const r=deISO(z); r.setDate(r.getDate()+1); let i=0; while(i++<30&&!D.horario[r.getDay()].abierto) r.setDate(r.getDate()+1); return fechaLarga(r).toLowerCase();})()}.</p>`
+      +(cs.length?`<div class="aviso">Ya tienes ${cs.length===1?'1 cita':cs.length+' citas'} en esos días. No se cancela${cs.length===1?'':'n'}: ${cs.length===1?'avísale':'avísales'} tú.<br>${cs.map(c=>`${esc(clienta(c.clientaId)?.nombre||'Sin nombre')}, ${corta(c.fecha)}, ${hora12(c.hora)}`).join('<br>')}</div>`:''); return true; };
+  f.addEventListener('input',e=>{ if(e.target===f.ini&&f.fin.value<f.ini.value) f.fin.value=f.ini.value; ver(); }); ver();
+  f.addEventListener('submit',e=>{ e.preventDefault(); if(!ver()) return; if(v) Object.assign(v,{ini:f.ini.value,fin:f.fin.value}); else D.vacaciones.push({id:uid(),ini:f.ini.value,fin:f.fin.value});
+    if(tab==='agenda') diaSel=f.ini.value; guardar(); cerrarHoja(); render(); aviso('Vacaciones guardadas'); });
+  $('#quitarVac')?.addEventListener('click',()=>{ D.vacaciones=D.vacaciones.filter(x=>x!==v); guardar(); cerrarHoja(); render(); aviso('Vacaciones quitadas'); });
 }
 
 /* ============ FORMULARIO DE CITA ============ */
@@ -662,7 +711,8 @@ function formCita(cita, preset={}){
     if(f.fecha.value && f.hora.value && f.duracion.value){
       const d=deISO(f.fecha.value), h=D.horario[d.getDay()];
       const a=aMin(f.hora.value), b=a+Number(f.duracion.value);
-      if(D.bloqueados.includes(f.fecha.value)) msgs.push(['aviso','Cerraste este día. Se agendará como excepción.']);
+      if(vacDe(f.fecha.value)) msgs.push(['aviso','Ese día estás de vacaciones. Se agendará como excepción.']);
+      else if(D.bloqueados.includes(f.fecha.value)) msgs.push(['aviso','Cerraste este día. Se agendará como excepción.']);
       else if(!h.abierto) msgs.push(['aviso',`${DIAS[d.getDay()]} normalmente no abres. Se agendará como excepción.`]);
       else if(a<aMin(h.ini)||b>aMin(h.fin)) msgs.push(['aviso',`Termina a las ${hora12(aHora(b))}, fuera de tu horario (${hora12(h.ini)} – ${hora12(h.fin)}).`]);
       D.citas.filter(x=>x.fecha===f.fecha.value && x.id!==c.id && x.estado!=='cancelada').forEach(x=>{
@@ -723,9 +773,8 @@ function vClientas(){
   const q=busqueda.toLowerCase();
   const lista=D.clientas.filter(k=>k.nombre.toLowerCase().includes(q)||(k.tel||'').includes(q))
     .sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
-  const ret=q?[]:porRetocar();
   let html=`<h1>Clientas</h1><input id="buscar" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(busqueda)}"><div style="height:14px"></div>`;
-  if(ret.length) html+=`<div class="retoques"><h3>Les toca retoque</h3>${ret.map(({k,dias})=>`<div class="lista-item"><div data-clienta="${k.id}"><b>${esc(k.nombre)}</b><div>Hace ${dias} días</div></div>${k.tel?`<a class="btn-n" href="${linkRetoque(k,dias)}" target="_blank" rel="noopener">Escribirle</a>`:`<button class="btn-n" data-nueva-para="${k.id}">Agendar</button>`}</div>`).join('')}</div>`;
+  if(!q) html+=vRetoques();
   if(!lista.length) html+=`<div class="card vacio">${D.clientas.length?'Sin resultados.':'Aún no hay clientas. Se agregan solas al agendar una cita.'}</div>`;
   else html+=`<div class="card">`+lista.map(k=>{
     const cs=D.citas.filter(c=>c.clientaId===k.id && c.estado==='completada');
@@ -824,6 +873,9 @@ function vAjustes(){
       <label>Tiempo libre entre citas (minutos)</label>
       <input type="number" min="0" step="5" id="margen" value="${D.margen}">
     </div>
+    <h3>Vacaciones</h3>
+    <div class="card">${D.vacaciones.filter(v=>v.fin>=fISO(new Date())).sort((a,b)=>a.ini.localeCompare(b.ini)).map(v=>`<div class="lista-item" data-vac="${v.id}"><b>${rangoTxt(v)}</b><span class="muted">›</span></div>`).join('')||'<p class="muted" style="margin-top:0">Elige las fechas y nadie podrá pedir cita esos días.</p>'}
+      <button class="btn-2" style="width:100%;margin-top:10px" data-vac="">+ Poner vacaciones</button></div>
     <h3>Mensajes</h3>
     <div class="card"><p class="muted" style="margin-top:0">Los textos que se mandan por WhatsApp. Toca uno para cambiarlo.</p>${Object.entries(MENSAJES).map(([k,m])=>`<div class="lista-item" data-msj="${k}"><div><b>${m.t}</b><div class="muted dos">${esc(plantilla(k))}</div></div><span class="muted">›</span></div>`).join('')}</div>
     <h3>Retoques</h3>
@@ -847,7 +899,7 @@ function vAjustes(){
       <div class="fila"><button class="btn-2" data-exportar>Hacer respaldo</button><button class="btn-2" data-importar>Cargar respaldo</button></div>
       <input type="file" id="archivo" hidden>
     </div>
-    <p class="muted" style="text-align:center">AE Lashes, versión 2.1</p>`;
+    <p class="muted" style="text-align:center">AE Lashes, versión 2.2</p>`;
   document.querySelectorAll('[data-h-abierto],[data-h-ini],[data-h-fin]').forEach(el=>el.addEventListener('change',()=>{
     const i=el.dataset.hAbierto??el.dataset.hIni??el.dataset.hFin;
     if('hAbierto' in el.dataset) D.horario[i].abierto=el.checked;
@@ -926,11 +978,15 @@ function pedirConfirmacion(msg, accion){
 
 /* ============ EVENTOS ============ */
 document.addEventListener('click', e=>{
-  const t=e.target.closest('button,[data-msj],[data-cita],[data-clienta],[data-editserv],[data-nueva-hora]'); if(!t) return;
+  const av=e.target.closest('[data-avisada]'); if(av){ clienta(av.dataset.avisada).avisoRetoque=fISO(new Date()); guardar(); setTimeout(()=>{ if(tab==='clientas') render(); },800); return; }
+  const t=e.target.closest('button,[data-vac],[data-sin-marcar],[data-msj],[data-cita],[data-clienta],[data-editserv],[data-nueva-hora]'); if(!t) return;
   const ds=t.dataset;
   if(ds.tab){ tab=ds.tab; render(); window.scrollTo(0,0); return; }
   if(ds.dia){ diaSel=ds.dia; render(); return; }
-  if(ds.mover){ const d=deISO(diaSel); d.setDate(d.getDate()+Number(ds.mover)); diaSel=fISO(d); render(); return; }
+  if(ds.mover){ const d=deISO(diaSel), n=Number(ds.mover); if(D.vistaCal==='semana') d.setDate(d.getDate()+7*n); else { d.setDate(1); d.setMonth(d.getMonth()+n); const h=new Date(); if(d.getMonth()===h.getMonth()&&d.getFullYear()===h.getFullYear()) d.setDate(h.getDate()); } diaSel=fISO(d); render(); return; }
+  if(ds.vista){ D.vistaCal=ds.vista; guardar(); render(); return; }
+  if('vac' in ds){ formVacaciones(D.vacaciones.find(v=>v.id===ds.vac)); return; }
+  if('sinMarcar' in ds){ formCita(D.citas.find(c=>c.id===ds.sinMarcar)); return; }
   if('hoy' in ds){ diaSel=fISO(new Date()); render(); return; }
   if('nueva' in ds){ formCita(null); return; }
   if(ds.nuevaHora){ formCita(null,{hora:ds.nuevaHora}); return; }

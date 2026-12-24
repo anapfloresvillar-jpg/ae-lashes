@@ -8,6 +8,10 @@ const Nube = (() => {
   const lee = (k,d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } };
   const pon = (k,v) => { try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
 
+  function cerrados(hoy){ // días sueltos y vacaciones, solo hasta donde las clientas pueden agendar
+    const f=new Set((D.bloqueados||[]).filter(x=>x>=hoy)), d=deISO(hoy);
+    for(let i=0;i<=(Number(D.reservas.maxDias)||30)+31;i++){ const x=fISO(d); if(vacDe(x)) f.add(x); d.setDate(d.getDate()+1); }
+    return [...f].sort(); }
   function info(){
     const hoy=fISO(new Date()), dias={};
     D.citas.forEach(c=>{ if(c.fecha<hoy||c.estado==='cancelada'||!c.duracion) return;
@@ -15,7 +19,7 @@ const Nube = (() => {
     for(const k in dias) dias[k].sort();
     return {equipo:D.equipo, estudio:D.estudio||'AE Lashes', abierta:!!D.reservas.activa, whatsapp:telLimpio(D.reservas.whatsapp),
       nota:D.reservas.nota||'', minHoras:Number(D.reservas.minHoras), maxDias:Number(D.reservas.maxDias), margen:Number(D.margen)||0,
-      horario:D.horario, bloqueados:(D.bloqueados||[]).filter(f=>f>=hoy).sort(), dias,
+      horario:D.horario, bloqueados:cerrados(hoy), dias,
       servicios:D.servicios.filter(enLinea).map(s=>({id:s.id, nombre:s.nombre, desc:s.desc||'', dur:Number(s.duracion), precio:precioTxt(s)}))};
   }
   async function subir(forzar){
